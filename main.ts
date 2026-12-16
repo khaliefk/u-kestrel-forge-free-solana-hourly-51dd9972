@@ -74,14 +74,18 @@ function momentum(symbol: string, bars: number): number | null {
   return then > 0 ? h[h.length - 1]! / then - 1 : null;
 }
 
+const FALLBACK_VOL = 0.01;
+const MIN_VOL_CLOSES = 6;
+const MIN_VOL_RETURNS = 2;
+
 function hourlyVol(symbol: string): number {
   const h = history(symbol).slice(-(VOL_BARS + 1));
-  if (h.length < 6) return 0.01;
+  if (h.length < MIN_VOL_CLOSES) return FALLBACK_VOL;
   const rets: number[] = [];
   for (let i = 1; i < h.length; i++) {
     if (h[i - 1]! > 0 && h[i]! > 0) rets.push(Math.log(h[i]! / h[i - 1]!));
   }
-  if (rets.length < 2) return 0.01;
+  if (rets.length < MIN_VOL_RETURNS) return FALLBACK_VOL;
   const mean = rets.reduce((a, b) => a + b, 0) / rets.length;
   const variance = rets.reduce((a, r) => a + (r - mean) * (r - mean), 0) / rets.length;
   return Math.sqrt(variance);
@@ -168,7 +172,12 @@ await runBars({
       target = symbols.filter((s) => history(s).length > 0);
     } else {
       const regime = median(symbols.map((s) => momentum(s, SLOW_BARS) ?? score.get(s)!));
-      exposure = clamp(BASE_EXPOSURE + EXPOSURE_SLOPE * clamp(regime, -0.04, 0.04), MIN_EXPOSURE, MAX_EXPOSURE);
+      const REGIME_CLAMP = 0.04;
+      exposure = clamp(
+        BASE_EXPOSURE + EXPOSURE_SLOPE * clamp(regime, -REGIME_CLAMP, REGIME_CLAMP),
+        MIN_EXPOSURE,
+        MAX_EXPOSURE,
+      );
       if (rel >= SLOW_BARS) {
         const breadth = symbols.filter((s) => (momentum(s, SLOW_BARS) ?? 0) > 0).length / symbols.length;
         if (breadth >= BREADTH_HI) exposure = Math.min(MAX_EXPOSURE, exposure + BREADTH_BONUS);
